@@ -1,13 +1,16 @@
-import TestRedux from "./components/TestRedux";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
+import Home from "./pages/home";
 
 
 function App() {
   return (
-    <div>
+    <BrowserRouter>
+      <Routes>
 
-    <TestRedux />
-
-    </div>
+        <Route path="/" element={<Home />} />
+        
+      </Routes>
+    </BrowserRouter>
   );
 }
 
