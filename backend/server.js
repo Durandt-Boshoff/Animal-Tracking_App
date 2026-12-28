@@ -2,42 +2,57 @@ const express = require('express');
 const app = express()
 const port = 3000
 
-const supabase = require('./configure/supabase');
+const authenticateUser = require('./middleware/authMiddleware');
 
 app.use(express.json());
-
-const animals = [
-    {
-        id: 1,
-        name: "John Doe",
-        animal: "Sheep"
-    },
-    {
-        id: 2,
-        name: "Jane Doe",
-        animal: "Cow"
-    }
-]
 
 const validateAnimal = (body) => {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
         return 'Request body must be a valid object';
     }
 
-    if (!body.name || typeof body.name !== 'string' || !body.name.trim()) {
-        return 'Name must be a non-empty string';
+    if (typeof body.name_number !== 'string' || !body.name_number.trim()) {
+        return 'Name/number must be a non-empty string';
     }
 
-    if (!body.animal || typeof body.animal !== 'string' || !body.animal.trim()) {
-        return 'Animal must be a non-empty string';
+    if (typeof body.animal_type !== 'string' || !body.animal_type.trim()) {
+        return 'Animal type must be a non-empty string';
+    }
+
+    if (body.animal_breed != null &&
+        (typeof body.animal_breed !== 'string' || !body.animal_breed.trim())) {
+        return 'Animal breed must be a non-empty string';
+    }
+
+    if (body.date_born != null) {
+        if (typeof body.date_born !== 'string' ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(body.date_born) ||
+            Number.isNaN(Date.parse(body.date_born)) ||
+            new Date(body.date_born).toISOString().slice(0, 10) !== body.date_born) {
+            return 'Date born must be a valid date in the format YYYY-MM-DD';
+        }
+    }
+
+    if (body.weight != null) {
+        if (typeof body.weight !== 'number' ||
+            !Number.isFinite(body.weight) ||
+            body.weight<= 0) {
+            return 'Weight must be a positive number';
+        }
+    }
+
+    if (typeof body.owner !== 'string' || !body.owner.trim()) {
+        return 'Owner must be a non-empty string';
     }
 
     return null;
 };
 
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 //Get all animal cards
-app.get('/api/animals', async (req, res) => {
-    const { data, error } = await supabase
+app.get('/api/animals', authenticateUser, async (req, res) => {
+    const { data, error } = await req.supabase
         .from('animals')
         .select('*');
 
@@ -52,16 +67,16 @@ app.get('/api/animals', async (req, res) => {
 });
 
 //Get one animal card
-app.get('/api/animals/:id', async (req, res) => {
-    const id = Number(req.params.id);
+app.get('/api/animals/:id', authenticateUser, async (req, res) => {
+    const id = req.params.id;
 
-    if (!Number.isInteger(id) || id <= 0) {
+    if (!uuid.test(id)) {
         return res.status(400).json({
-            error: "Id must be a positive integer"
+            error: "Id must be a valid UUID"
         });
     }
 
-    const { data, error } = await supabase
+    const { data, error } = await req.supabase
         .from('animals')
         .select('*')
         .eq('id', id)
@@ -82,116 +97,142 @@ app.get('/api/animals/:id', async (req, res) => {
     res.status(200).json(data);
 });
 
-app.get('/api/test-connection', async (req, res) => {
-    const { data, error } = await supabase
-        .from('animals')
-        .select('*')
-        .limit(1);
+//Temporary route to test connection to Supabase
+app.get('/api/auth-test', authenticateUser, (req, res) => {
+    res.status(200).json({
+        message: 'Authentication successful',
+        userId: req.user.id
+    });
+});
 
+//Create a new animal card.
+app.post('/api/animals', authenticateUser, async (req, res) => {
+
+    // Validate incoming data
+    const validationError = validateAnimal(req.body);
+
+    if (validationError) {
+        return res.status(400).json({
+            message: validationError
+        });
+    }
+
+    // Insert animal into Supabase
+    const { data, error } = await req.supabase
+        .from('animals')
+        .insert({
+            name_number: req.body.name_number,
+            animal_type: req.body.animal_type,
+            animal_breed: req.body.animal_breed,
+            date_born: req.body.date_born,
+            weight: req.body.weight,
+            owner: req.body.owner,
+            user_id: req.user.id
+        })
+        .select()
+        .single();
+
+    // Handle database errors
     if (error) {
         return res.status(500).json({
+            message: 'Failed to create animal',
+            error: error.message
+        });
+    }
+
+    // Return successfully created animal
+    res.status(201).json({
+        message: 'Animal created successfully',
+        animal: data
+    });
+});
+
+
+//Update an existing animal card
+app.put('/api/animals/:id', authenticateUser, async (req, res) => {
+    const id = req.params.id;
+
+    if (!uuid.test(id)) {
+        return res.status(400).json({
+            message: "Id must be a valid UUID"
+        });
+    }
+
+    const validationError = validateAnimal(req.body);
+
+    if (validationError) {
+        return res.status(400).json({
+            message: validationError
+        });
+    }
+
+    const { data, error } = await req.supabase
+        .from('animals')
+        .update({
+            name_number: req.body.name_number,
+            animal_type: req.body.animal_type,
+            animal_breed: req.body.animal_breed,
+            date_born: req.body.date_born,
+            weight: req.body.weight,
+            owner: req.body.owner
+        })
+        .eq('id', id)
+        .select()
+        .single();
+
+    if (error) {
+        if (error.code === 'PGRST116') {
+            return res.status(404).json({
+                message: "Animal not found"
+            });
+        }
+
+        return res.status(500).json({
+            message: "Failed to update animal",
+            error: error.message
+        });
+    }
+    res.status(200).json({
+        message: "Animal updated successfully",
+        animal: data
+    });
+});
+
+//Delete an animal card
+app.delete('/api/animals/:id', authenticateUser, async (req, res) => {
+    const id = req.params.id;
+
+    if (!uuid.test(id)) {
+        return res.status(400).json({
+            message: "Id must be a valid UUID"
+        });
+    }
+
+    const { data, error } = await req.supabase
+        .from('animals')
+        .delete()
+        .eq('id', id)
+        .select()
+        .single();
+
+    if (error) {
+        if (error.code === 'PGRST116') {
+            return res.status(404).json({
+                message: "Animal not found"
+            });
+        }
+
+        return res.status(500).json({
+            message: "Failed to delete animal",
             error: error.message
         });
     }
 
     res.status(200).json({
-        message: "Connection to Supabase successful",
+        message: "Animal deleted successfully",
         data: data
     });
 });
-
-//Create a new animal card, continue from here for the rest of the backend. 
-app.post('/api/animals', (req, res) => {
-
-    const validationError = validateAnimal(req.body);
-
-    if (validationError) {
-        return res.status(400).json({
-            message: validationError
-        });
-    }
-
-    const highestId = Math.max(
-        0,
-        ...animals.map((animal) => animal.id)
-    );
-
-    const newId = highestId + 1;
-
-    const newAnimal = {
-        id: newId,
-        ...req.body
-    };
-
-    animals.push(newAnimal);
-
-    res.status(201).json(newAnimal);
-});
-
-//Update an existing animal card
-app.put('/api/animals/:id', (req, res) => {
-    const id = Number(req.params.id);
-
-    if (!Number.isInteger(id) || id <= 0) {
-        return res.status(400).json({
-            message: "Id must be a positive integer"
-        });
-    }
-
-    const animal = animals.find(
-        (animal) => animal.id === id
-    );
-
-    if (!animal) {
-        return res.status(404).json({
-            message: "Animal not found"
-        });
-    }
-
-    const validationError = validateAnimal(req.body);
-
-    if (validationError) {
-        return res.status(400).json({
-            message: validationError
-        });
-    }
-
-    animal.name = req.body.name;
-    animal.animal = req.body.animal;
-
-    res.json(animal);
-});
-
-//Delete an animal card
-app.delete('/api/animals/:id', (req, res) => {
-    const id = Number(req.params.id);
-
-    const animalIndex = animals.findIndex(
-        (item) => item.id === id
-    );
-
-    if (!Number.isInteger(id) || id <= 0) {
-        return res.status(400).json({
-            message: "ID must be a positive integer"
-        });
-    }
-
-    if (animalIndex === -1) {
-        return res.status(404).json({
-            message: "Animal not found"
-        });
-    }
-
-    const deleteAnimal = animals.splice(
-        animalIndex,
-        1
-    );
-
-    res.json({
-        message: "Animal deleted successfully",
-        data: deleteAnimal[0]
-    })
-})
 
 app.listen(port, () => {
     console.log(`Port start at http://localhost:${port}`)
