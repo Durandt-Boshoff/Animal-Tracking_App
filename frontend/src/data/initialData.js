@@ -13,6 +13,13 @@ export const initialGroups = [
         description: "My Cows",
         image: null,
     },
+    {
+        id: "group-goats",
+        name: "Goats",
+        animalType: "goats",
+        description: "My Goats",
+        image: null,
+    },
 ];
 
 export const initialAnimals = [

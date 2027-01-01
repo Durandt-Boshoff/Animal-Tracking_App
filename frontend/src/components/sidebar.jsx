@@ -16,14 +16,14 @@ function Sidebar({ isOpen, onClose, onLogout }) {
         >
             <div className="px-6 pt-6 pb-10">
                 <h1 className="text-2xl font-semibold text-[#5f5651]">
-                    Private Notes
+                    Animal Tracking
                 </h1>
             </div>
 
             <div className="px-4 flex-1">
                 <nav className="flex flex-col gap-2">
                     <NavLink
-                        to="/"
+                        to="/home"
                         end
                         className={navLinkStyles}
                         onClick={onClose}
@@ -32,12 +32,12 @@ function Sidebar({ isOpen, onClose, onLogout }) {
                     </NavLink>
 
                     <NavLink
-                        to="/favourites"
+                        to="/timeline"
                         end
                         className={navLinkStyles}
                         onClick={onClose}
                     >
-                        <span>Favourite Notes</span>
+                        <span>Animal Timeline</span>
                     </NavLink>
 
                     <NavLink
@@ -66,7 +66,7 @@ function Sidebar({ isOpen, onClose, onLogout }) {
                             onLogout();
                             onClose();
                         }}
-                        className="w-full flex items-center gap-3 rounded-xl px-4 py-3 text-text hover:bg-[#ab2814] transition-colors"
+                        className="w-full flex items-center gap-3 rounded-xl px-4 py-3 text-text hover:bg-primary transition-colors"
                     >
                         <span>Logout</span>
                     </button>

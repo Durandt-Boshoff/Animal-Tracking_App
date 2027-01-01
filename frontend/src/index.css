@@ -1,8 +1,21 @@
 @import "tailwindcss";
 
 @theme {
-    --color-primary: #ffa3a3;
-    --color-secondary: #fa6b6b;
-    --color-background: #ebf0f2;
-    --color-text: #0f0f0f;
+    --color-primary: #788374;
+    --color-secondary: #aa644d;
+    --color-background: #f7f1da;
+    --color-text: #372a39;
+    --color-hover: #edd5b2;
+}
+
+@layer base {
+    body {
+        background-color: white;
+        color: var(--color-text);
+        min-height: 100vh;
+    }
+
+    #root {
+        min-height: 100vh;
+    }
 }
